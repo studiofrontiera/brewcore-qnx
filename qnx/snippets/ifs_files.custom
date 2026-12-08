@@ -1,0 +1,7 @@
+# BrewCore binaries (paths filled in by qnx/build-image.sh)
+[perms=0755] /usr/bin/brewsim=@BIN@/brewsim
+[perms=0755] /usr/bin/brewctl=@BIN@/brewctl
+[perms=0755] /usr/bin/brewsafety=@BIN@/brewsafety
+[perms=0755] /usr/bin/brewsup=@BIN@/brewsup
+[perms=0755] /usr/bin/brewweb=@BIN@/brewweb
+[perms=0755] /usr/bin/brewtest=@BIN@/brewtest

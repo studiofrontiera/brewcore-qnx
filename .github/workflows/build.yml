@@ -1,0 +1,65 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host build + unit tests
+        run: make host
+  qnx:
+    runs-on: ubuntu-24.04
+    needs: host
+    env:
+      MYQNX_USER: ${{ secrets.MYQNX_USER }}
+      MYQNX_PASSWORD: ${{ secrets.MYQNX_PASSWORD }}
+      MYQNX_LICENSE: ${{ secrets.MYQNX_LICENSE }}
+      QSC_INSTALLER_URL: ${{ vars.QSC_INSTALLER_URL }}
+      SDP_BASELINE: ${{ vars.SDP_BASELINE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check credentials
+        id: cred
+        run: |
+          if [ -n "$MYQNX_USER" ] && [ -n "$QSC_INSTALLER_URL" ]; then echo "ok=1" >> $GITHUB_OUTPUT; else echo "QNX secrets not set, skipping"; fi
+      - name: Cache SDP
+        if: steps.cred.outputs.ok == '1'
+        id: sdpcache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/qnx800
+            ~/qnxinstall
+            ~/.qnx
+          key: qnx-sdp800-v1
+      - name: Install QNX SDP 8.0
+        if: steps.cred.outputs.ok == '1' && steps.sdpcache.outputs.cache-hit != 'true'
+        run: bash qnx/install-sdp.sh
+      - name: Cross-compile for QNX
+        if: steps.cred.outputs.ok == '1'
+        run: |
+          source ~/qnx800/qnxsdp-env.sh
+          make qnx ARCH=x86_64
+          make qnx ARCH=aarch64le
+          file build/qnx-*/* || true
+      - name: Build QEMU image
+        if: steps.cred.outputs.ok == '1'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 > /dev/null
+          source ~/qnx800/qnxsdp-env.sh
+          bash qnx/build-image.sh
+      - name: Boot in QEMU and run system test
+        if: steps.cred.outputs.ok == '1'
+        run: |
+          source ~/qnx800/qnxsdp-env.sh
+          bash qnx/run-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.cred.outputs.ok == '1'
+        with:
+          name: brewcore-qnx
+          path: |
+            build/qnx-*
+            build/ci
+          if-no-files-found: ignore
