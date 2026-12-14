@@ -1,0 +1,13 @@
+total 176592
+drwxr-xr-x 5 runner runner      4096 Dec 14 03:14 .
+drwxr-xr-x 4 runner runner      4096 Dec 14 03:14 ..
+drwxr-xr-x 2 runner runner      4096 Dec 14 03:14 build
+-rw-r--r-- 1 runner runner       269 Dec 14 03:14 di.params
+-rw-r--r-- 1 runner runner 157286912 Dec 14 03:14 disk-qemu
+-rw-r--r-- 1 runner runner       169 Dec 14 03:14 disk-qemu.vmdk
+-rw-r--r-- 1 runner runner         0 Dec 14 03:14 diskimage.out
+-rw-r--r-- 1 runner runner  11083544 Dec 14 03:14 ifs.bin
+drwxr-xr-x 2 runner runner      4096 Dec 14 03:14 inc
+drwxr-xr-x 2 runner runner      4096 Dec 14 03:14 option_files
+-rw-r--r-- 1 runner runner      2545 Dec 14 03:14 options
+-rwxr-xr-x 1 runner runner  12419152 Dec 14 03:14 procnto-smp-instr.sym

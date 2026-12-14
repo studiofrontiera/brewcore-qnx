@@ -1,0 +1,31 @@
+PASS controller and safety reachable
+platform: QNX 8.0.0 x86pc
+PASS brew accepted
+PASS reached pour phase
+PASS brew finished
+result: {'ey': 18.11, 'tds': 1.294, 'time': 171, 'predicted': 'balanced'}
+PASS poured 239.5 g of 240
+PASS water within 1 C of setpoint while pouring (max dev 0.15)
+PASS extraction plausible (18.1%)
+FAIL missed deadlines within budget (20278 of 20278 ticks)
+latency avg/max us: 1096.4 2134.2
+PASS coach: sour -> finer grind
+coach: Sour means under-extracted: grind finer and brew hotter. Measured: EY 18.1%, TDS 1.29%, 171 s (model predicts balanced). Next: grind 640 um (-60), 94.5 C (+1.5), 1:16.0 (+0.0).
+PASS controller restarted after SIGKILL
+PASS brew resumed from checkpoint
+PASS safety detected silent controller
+PASS hung controller killed and restarted
+PASS over-temperature latched e-stop
+PASS heater power cut
+PASS e-stop reset after cooling
+events: [
+ "[   308.023] e-stop reset by operator",
+ "[   270.955] E-STOP: over-temperature",
+ "[   259.042] controller heartbeat back",
+ "[   259.040] controller pid 696322 registered",
+ "[   258.915] controller pid 692226 hung: killed for restart",
+ "[   258.465] controller silent 55 ms: outputs forced OFF",
+ "[   238.572] controller heartbeat back",
+ "[   238.570] controller pid 692226 registered"
+]
+1 FAILED
