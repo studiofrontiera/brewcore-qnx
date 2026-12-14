@@ -25,6 +25,13 @@ if [ -n "${MYQNX_LICENSE:-}" ]; then
 else
   "$CLT" -syncLicenseKeys "${CRED[@]}" -activateAll -listLicenseKeys
 fi
-"$CLT" -mirror "${CRED[@]}"
-"$CLT" -cleanInstall -destination "$DEST" -installBaseline "$SDP_BASELINE" "${CRED[@]}"
+# qnx.com download servers occasionally time out from CI runners: retry.
+for attempt in 1 2 3; do
+  if "$CLT" -mirror "${CRED[@]}" && \
+     "$CLT" -cleanInstall -destination "$DEST" -installBaseline "$SDP_BASELINE" "${CRED[@]}"; then
+    break
+  fi
+  [ "$attempt" = 3 ] && { echo "SDP install failed after 3 attempts"; exit 1; }
+  echo "install attempt $attempt failed, retrying in 30 s"; sleep 30
+done
 echo "SDP installed in $DEST"
