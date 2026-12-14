@@ -89,6 +89,8 @@ make host && ./build/host/brewweb 8080
 
 ## Honest limits
 
+* In CI the target is a single-vCPU QEMU guest under nested KVM on a shared GitHub runner (`-cpu Skylake-Client`; `-cpu max`/`host` made procnto panic at boot there). The host can pause the whole VM, so about 0.1% of control ticks wake more than 1 ms late in that environment. That is host jitter, visible on the dashboard; on bare metal or a dedicated KVM host it should be far lower.
+
 * Hardware is simulated. Extraction (EY/TDS) comes from the simulated refractometer, calibrated to land in the SCA "ideal" box for a standard 15 g / 1:16 / 93 °C / medium grind recipe.
 * The taste coach is a small statistical model, not a large language model. That is deliberate: it runs on the device in microseconds and needs no network.
 
