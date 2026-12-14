@@ -15,6 +15,7 @@
  * Copyright (c) 2026 FRONTIERA SpA. Licensed under the Apache License 2.0.
  */
 #include <errno.h>
+#include <arpa/inet.h>   /* htons/htonl (portable home on QNX io-sock and POSIX) */
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -280,6 +281,10 @@ int main(int argc, char **argv)
     if (be_init() != 0) { fprintf(stderr, "brewweb: backend init failed\n"); return 1; }
 
     int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s == -1) {   /* e.g. io-sock not up yet: exit, brewsup restarts us */
+        perror("brewweb: socket");
+        return 1;
+    }
     int one = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in a;

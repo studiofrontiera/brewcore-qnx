@@ -1,7 +1,11 @@
-# BrewCore binaries (paths filled in by qnx/build-image.sh)
-[perms=0755] /usr/bin/brewsim=@BIN@/brewsim
-[perms=0755] /usr/bin/brewctl=@BIN@/brewctl
-[perms=0755] /usr/bin/brewsafety=@BIN@/brewsafety
-[perms=0755] /usr/bin/brewsup=@BIN@/brewsup
-[perms=0755] /usr/bin/brewweb=@BIN@/brewweb
-[perms=0755] /usr/bin/brewtest=@BIN@/brewtest
+# BrewCore binaries, added to the IFS (mkifs buildfile syntax).
+# @BIN@ is replaced with the absolute host path by qnx/build-image.sh.
+# Placed under /proc/boot (the IFS's own directory, always present and on the
+# default PATH) rather than /usr/bin, which on mkqnximage images may be
+# provided by the system partition / a procmgr symlink.
+[perms=0755] /proc/boot/brewsim=@BIN@/brewsim
+[perms=0755] /proc/boot/brewctl=@BIN@/brewctl
+[perms=0755] /proc/boot/brewsafety=@BIN@/brewsafety
+[perms=0755] /proc/boot/brewsup=@BIN@/brewsup
+[perms=0755] /proc/boot/brewweb=@BIN@/brewweb
+[perms=0755] /proc/boot/brewtest=@BIN@/brewtest

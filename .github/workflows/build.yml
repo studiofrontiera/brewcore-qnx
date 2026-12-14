@@ -23,7 +23,7 @@ jobs:
       - name: Check credentials
         id: cred
         run: |
-          if [ -n "$MYQNX_USER" ] && [ -n "$QSC_INSTALLER_URL" ]; then echo "ok=1" >> $GITHUB_OUTPUT; else echo "QNX secrets not set, skipping"; fi
+          if [ -n "$MYQNX_USER" ] && [ -n "$MYQNX_PASSWORD" ]; then echo "ok=1" >> $GITHUB_OUTPUT; else echo "QNX secrets not set, skipping"; fi
       - name: Cache SDP
         if: steps.cred.outputs.ok == '1'
         id: sdpcache

@@ -1,29 +1,58 @@
 #!/bin/bash
 # Boot the BrewCore QEMU image headless, forward the dashboard to the host,
-# run the end-to-end system test and capture logs + dashboard screenshots.
+# run the end-to-end system test and capture logs.
+#
+# We don't use `mkqnximage --run`: its QEMU launcher (runimage) wants a host
+# bridge (br0/virbr0 + setuid qemu-bridge-helper), which CI runners lack.
+# The command below mirrors what mkqnximage images expect (same as QNX's own
+# CI guidance): -kernel output/ifs.bin, disk-qemu.vmdk on IDE, a virtio-net
+# NIC (vtnet0 in the guest, configured by DHCP from QEMU's user-mode network
+# at 10.0.2.15) and a virtio RNG, plus hostfwd for the dashboard and ssh.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/ci"; mkdir -p "$OUT"
 IMG="$ROOT/build/image/output"
 ls -la "$IMG" | tee "$OUT/image-files.txt"
-DISK=$(ls "$IMG"/*.vmdk "$IMG"/*.img "$IMG"/disk* 2>/dev/null | head -1)
-IFS_BIN=$(ls "$IMG"/ifs*.bin 2>/dev/null | head -1)
-ACCEL=""; [ -e /dev/kvm ] && sudo chmod 666 /dev/kvm && ACCEL="-enable-kvm -cpu host"
-ARGS=(-smp 2 -m 1024 $ACCEL -nographic -serial file:"$OUT/serial.log"
-      -netdev user,id=n0,hostfwd=tcp::8080-:8080,hostfwd=tcp::2222-:22
-      -device virtio-net-pci,netdev=n0)
-if [ -n "$IFS_BIN" ]; then ARGS+=(-kernel "$IFS_BIN"); fi
-if [ -n "$DISK" ]; then ARGS+=(-drive file="$DISK",if=virtio,format=$( [[ $DISK == *.vmdk ]] && echo vmdk || echo raw)); fi
+
+IFS_BIN="$IMG/ifs.bin";        [ -f "$IFS_BIN" ] || IFS_BIN=$(ls "$IMG"/ifs*.bin 2>/dev/null | head -1)
+DISK="$IMG/disk-qemu.vmdk";    [ -f "$DISK" ]    || DISK=$(ls "$IMG"/*.vmdk "$IMG"/disk* 2>/dev/null | head -1)
+[ -n "$IFS_BIN" ] || { echo "no ifs*.bin in $IMG"; exit 1; }
+
+[ -e /dev/kvm ] && [ ! -w /dev/kvm ] && sudo chmod 666 /dev/kvm 2>/dev/null
+if [ -w /dev/kvm ]; then ACCEL=(-enable-kvm -cpu host); else ACCEL=(-cpu max); echo "WARNING: no KVM, using TCG (slow)"; fi
+
+ARGS=(-smp 2 -m 1G "${ACCEL[@]}"
+      -kernel "$IFS_BIN"
+      -netdev user,id=net0,hostfwd=tcp::8080-:8080,hostfwd=tcp::2222-:22
+      -device virtio-net-pci,netdev=net0
+      -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0
+      -display none -monitor none -serial file:"$OUT/serial.log"
+      -pidfile "$OUT/qemu.pid")
+if [ -n "$DISK" ]; then
+  FMT=raw; [[ $DISK == *.vmdk ]] && FMT=vmdk
+  ARGS+=(-drive file="$DISK",if=ide,id=drv0,format=$FMT)
+fi
 echo "qemu-system-x86_64 ${ARGS[*]}" | tee "$OUT/qemu-cmd.txt"
-qemu-system-x86_64 "${ARGS[@]}" &
+qemu-system-x86_64 "${ARGS[@]}" > "$OUT/qemu-stdout.txt" 2>&1 &
 QPID=$!
-for i in $(seq 1 120); do
-  curl -sf http://localhost:8080/api/status > /dev/null && break
+
+UP=0
+for i in $(seq 1 150); do            # up to ~5 min (TCG boots are slow)
+  if ! kill -0 $QPID 2>/dev/null; then echo "QEMU exited early:"; cat "$OUT/qemu-stdout.txt"; break; fi
+  if curl -sf --max-time 3 http://localhost:8080/api/status > /dev/null; then UP=1; break; fi
   sleep 2
 done
+if [ "$UP" != 1 ]; then
+  echo "dashboard never came up on :8080"
+  kill $QPID 2>/dev/null
+  tail -200 "$OUT/serial.log"
+  exit 1
+fi
+echo "dashboard up after ~$((i * 2)) s"
+
 python3 "$ROOT/tests/system_test.py" http://localhost:8080 | tee "$OUT/system-test.txt"
 RC=${PIPESTATUS[0]}
-curl -s http://localhost:8080/api/status > "$OUT/final-status.json"
+curl -s --max-time 5 http://localhost:8080/api/status > "$OUT/final-status.json"
 kill $QPID 2>/dev/null
 tail -100 "$OUT/serial.log"
 exit $RC

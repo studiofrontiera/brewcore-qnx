@@ -27,12 +27,23 @@ static child_t kids[] = {
 };
 #define NKIDS (sizeof(kids) / sizeof(kids[0]))
 
+/* Directory brewsup itself was started from (taken from argv[0]); children
+ * are looked up there first so the supervisor does not depend on PATH in
+ * the boot environment, then via PATH as a fallback.                      */
+static char bindir[200];
+
 static void start(child_t *k)
 {
     char path[256];
-    snprintf(path, sizeof(path), "%s", k->name);
-    if (posix_spawnp(&k->pid, path, NULL, NULL, k->argv, environ) != 0) {
-        fprintf(stderr, "brewsup: spawn %s failed: %s\n", k->name, strerror(errno));
+    int rc = ENOENT;
+    if (bindir[0]) {
+        snprintf(path, sizeof(path), "%s/%s", bindir, k->name);
+        rc = posix_spawn(&k->pid, path, NULL, NULL, k->argv, environ);
+    }
+    if (rc != 0)
+        rc = posix_spawnp(&k->pid, k->name, NULL, NULL, k->argv, environ);
+    if (rc != 0) {   /* posix_spawn*() return the error, they don't set errno */
+        fprintf(stderr, "brewsup: spawn %s failed: %s\n", k->name, strerror(rc));
         k->pid = 0;
         return;
     }
@@ -40,8 +51,12 @@ static void start(child_t *k)
     fflush(stdout);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc;
+    const char *slash = strrchr(argv[0], '/');
+    if (slash && (size_t)(slash - argv[0]) < sizeof(bindir))
+        snprintf(bindir, sizeof(bindir), "%.*s", (int)(slash - argv[0]), argv[0]);
     signal(SIGPIPE, SIG_IGN);
     for (size_t i = 0; i < NKIDS; i++) start(&kids[i]);
     for (;;) {

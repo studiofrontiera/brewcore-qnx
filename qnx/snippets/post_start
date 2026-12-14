@@ -1,8 +1,0 @@
-# BrewCore boot sequence: hardware first, then the independent safety
-# monitor, then the supervisor (which starts controller + dashboard).
-echo "BrewCore: starting"
-/usr/bin/brewsim -w 88 > /tmp/brewsim.log 2>&1 &
-waitfor /dev/brew/kettle 10
-/usr/bin/brewsafety > /tmp/brewsafety.log 2>&1 &
-/usr/bin/brewsup > /tmp/brewsup.log 2>&1 &
-echo "BrewCore: dashboard on port 8080"

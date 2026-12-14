@@ -2,7 +2,7 @@
  * brewctl - 100 Hz real-time brew controller.
  *
  *  - periodic timer delivers a pulse at SCHED_FIFO priority 40
- *  - reads sensors / writes actuators through /dev/brew/* devctl
+ *  - reads sensors / writes actuators through devctl on /dev/brew/kettle
  *  - runs the PID + pour-profile state machine from libbrew
  *  - sends a heartbeat pulse to brewsafety every tick
  *  - serves STATUS / START / STOP / FEEDBACK messages (name "brewctl");
@@ -63,6 +63,7 @@ static ckpt_t         *ck;
 static brew_hw_state_t hw;
 static brew_rt_stats_t rt;
 static double          lat_sum_us;
+static int64_t         tick_ns = TICK_NS;  /* TICK_NS rounded to the timer resolution */
 
 static int64_t now_ns(void)
 {
@@ -150,7 +151,7 @@ static void control_tick(int64_t expected_ns)
     if (hw.estop && b->state != BS_IDLE && b->state != BS_DONE && b->state != BS_FAULT)
         brew_profile_fault(b);
 
-    brew_profile_step(b, hw.temp_c, hw.scale_g, hw.cup_g, TICK_NS / 1e9);
+    brew_profile_step(b, hw.temp_c, hw.scale_g, hw.cup_g, tick_ns / 1e9);
     hw_set(b->heater_cmd, b->pump_cmd);
 
     if (before != BS_DONE && b->state == BS_DONE) {
@@ -275,16 +276,32 @@ int main(void)
     timer_t tid;
     if (timer_create(CLOCK_MONOTONIC, &ev, &tid) == -1) { perror("brewctl: timer_create"); return 1; }
 
-    int64_t start = now_ns() + TICK_NS;
+    /* QNX rounds timer expiries up to a multiple of the timer resolution
+     * (the clock tick, which on x86 may not be an exact 1 ms). Make both the
+     * period and the first expiry exact multiples of it, otherwise every
+     * wake-up carries a constant (or slowly drifting) offset of up to one
+     * tick, which the latency stats would report as missed deadlines.      */
+    struct timespec res;
+    int64_t res_ns = 0;
+    if (clock_getres(CLOCK_MONOTONIC, &res) == 0)
+        res_ns = (int64_t)res.tv_sec * 1000000000LL + res.tv_nsec;
+    if (res_ns > 0 && res_ns < TICK_NS) {
+        tick_ns = (TICK_NS + res_ns / 2) / res_ns * res_ns;
+    } else {
+        res_ns = 1;
+    }
+    int64_t start = now_ns() + tick_ns;
+    start = (start + res_ns - 1) / res_ns * res_ns;
     struct itimerspec its;
     its.it_value.tv_sec = start / 1000000000LL;
     its.it_value.tv_nsec = start % 1000000000LL;
-    its.it_interval.tv_sec = 0;
-    its.it_interval.tv_nsec = TICK_NS;
-    timer_settime(tid, TIMER_ABSTIME, &its, NULL);
+    its.it_interval.tv_sec = tick_ns / 1000000000LL;
+    its.it_interval.tv_nsec = tick_ns % 1000000000LL;
+    if (timer_settime(tid, TIMER_ABSTIME, &its, NULL) == -1) { perror("brewctl: timer_settime"); return 1; }
     int64_t expected = start;
 
-    printf("brewctl: running at %d Hz, SCHED_FIFO %d (pid %d)\n", (int)(1000000000LL / TICK_NS), CTL_PRIO, getpid());
+    printf("brewctl: running at %d Hz (period %lld ns, timer res %lld ns), SCHED_FIFO %d (pid %d)\n",
+           (int)(1000000000LL / tick_ns), (long long)tick_ns, (long long)res_ns, CTL_PRIO, getpid());
     fflush(stdout);
 
     ctl_msg_t m;
@@ -296,9 +313,9 @@ int main(void)
             case BREW_PULSE_TICK: {
                 /* if we ever fall behind, resynchronise instead of bursting */
                 int64_t n = now_ns();
-                if (n - expected > 5 * TICK_NS) { rt.overruns++; expected = n - (n - start) % TICK_NS; }
+                if (n - expected > 5 * tick_ns) { rt.overruns++; expected = n - (n - start) % tick_ns; }
                 control_tick(expected);
-                expected += TICK_NS;
+                expected += tick_ns;
                 break;
             }
             case _PULSE_CODE_DISCONNECT:

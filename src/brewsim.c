@@ -82,15 +82,31 @@ static void *physics_thread(void *arg)
     pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     pthread_setname_np(pthread_self(), "physics");
 
-    struct timespec next;
-    clock_gettime(CLOCK_MONOTONIC, &next);
+    /* Simulated time must track wall time even if the kernel cannot wake us
+     * at exactly 1 kHz (e.g. a coarse clock tick under QEMU): after each
+     * sleep, run one 1 ms physics step for every period that has elapsed
+     * (capped, so a long stall cannot make the model jump).               */
+    const int64_t period = 1000000;         /* 1 kHz */
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    int64_t next = (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
     for (;;) {
-        next.tv_nsec += 1000000;            /* 1 kHz */
-        if (next.tv_nsec >= 1000000000) { next.tv_nsec -= 1000000000; next.tv_sec++; }
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+        next += period;
+        ts.tv_sec  = next / 1000000000LL;
+        ts.tv_nsec = next % 1000000000LL;
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        int64_t now = (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+        int steps = 1;
+        if (now > next) {
+            int64_t late = (now - next) / period;
+            if (late > 50) { late = 50; next = now; }   /* resync after a stall */
+            else next += late * period;
+            steps += (int)late;
+        }
         pthread_mutex_lock(&lock);
         apply_outputs();
-        brew_plant_step(&plant, 0.001);
+        for (int i = 0; i < steps; i++) brew_plant_step(&plant, 0.001);
         pthread_mutex_unlock(&lock);
     }
     return NULL;

@@ -1,0 +1,13 @@
+# BrewCore boot sequence (mkqnximage "post_start" snippet: appended to
+# /etc/startup/post_startup.sh and run by ksh at the end of boot).
+# Hardware first, then the independent safety monitor, then the supervisor
+# (which starts controller + dashboard, found next to itself in /proc/boot).
+# Output goes to the console (QEMU serial -> build/ci/serial.log in CI).
+echo "BrewCore: starting"
+/proc/boot/brewsim -w 88 &
+waitfor /dev/brew/kettle 10 || echo "BrewCore: /dev/brew/kettle did not appear"
+/proc/boot/brewsafety &
+/proc/boot/brewsup &
+echo "BrewCore: dashboard on port 8080"
+# CI diagnostics: show the network config once DHCP has had time to finish.
+( sleep 20; echo "BrewCore: network status"; ifconfig 2>&1 ) &
