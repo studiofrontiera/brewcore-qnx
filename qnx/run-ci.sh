@@ -19,36 +19,51 @@ DISK="$IMG/disk-qemu.vmdk";    [ -f "$DISK" ]    || DISK=$(ls "$IMG"/*.vmdk "$IM
 [ -n "$IFS_BIN" ] || { echo "no ifs*.bin in $IMG"; exit 1; }
 
 [ -e /dev/kvm ] && [ ! -w /dev/kvm ] && sudo chmod 666 /dev/kvm 2>/dev/null
-# -cpu host panicked procnto early on GitHub runners; -cpu max is what QNX CI guidance uses.
-if [ -w /dev/kvm ]; then ACCEL=(-enable-kvm -cpu max); else ACCEL=(-cpu max); echo "WARNING: no KVM, using TCG (slow)"; fi
 
-ARGS=(-smp 2 -m 1G "${ACCEL[@]}"
-      -kernel "$IFS_BIN"
-      -netdev user,id=net0,hostfwd=tcp::8080-:8080,hostfwd=tcp::2222-:22
-      -device virtio-net-pci,netdev=net0
-      -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0
-      -display none -monitor none -serial file:"$OUT/serial.log"
-      -pidfile "$OUT/qemu.pid")
-if [ -n "$DISK" ]; then
-  FMT=raw; [[ $DISK == *.vmdk ]] && FMT=vmdk
-  ARGS+=(-drive file="$DISK",if=ide,id=drv0,format=$FMT)
+# Boot profiles, tried in order. On GitHub's nested-KVM runners procnto
+# panicked during early SMP bring-up ("Shutdown[0] ... Too early for per-cpu
+# data") with -smp 2; a single vCPU avoids the AP bring-up path. TCG is the
+# slow last resort.
+PROFILES=()
+if [ -w /dev/kvm ]; then
+  PROFILES+=("-smp 1 -enable-kvm -cpu max" "-smp 1 -enable-kvm -cpu Skylake-Client" "-smp 2 -enable-kvm -cpu max")
 fi
-echo "qemu-system-x86_64 ${ARGS[*]}" | tee "$OUT/qemu-cmd.txt"
-qemu-system-x86_64 "${ARGS[@]}" > "$OUT/qemu-stdout.txt" 2>&1 &
-QPID=$!
+PROFILES+=("-smp 1 -cpu max")
 
 UP=0
-for i in $(seq 1 150); do            # up to ~5 min (TCG boots are slow)
-  if ! kill -0 $QPID 2>/dev/null; then echo "QEMU exited early:"; cat "$OUT/qemu-stdout.txt"; break; fi
-  if curl -sf --max-time 3 http://localhost:8080/api/status > /dev/null; then UP=1; break; fi
-  sleep 2
+for PROF in "${PROFILES[@]}"; do
+  : > "$OUT/serial.log"
+  ARGS=($PROF -m 1G
+        -kernel "$IFS_BIN"
+        -netdev user,id=net0,hostfwd=tcp::8080-:8080,hostfwd=tcp::2222-:22
+        -device virtio-net-pci,netdev=net0
+        -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0
+        -display none -monitor none -serial file:"$OUT/serial.log"
+        -pidfile "$OUT/qemu.pid")
+  if [ -n "$DISK" ]; then
+    FMT=raw; [[ $DISK == *.vmdk ]] && FMT=vmdk
+    ARGS+=(-drive file="$DISK",if=ide,id=drv0,format=$FMT)
+  fi
+  echo "=== boot profile: $PROF"
+  echo "qemu-system-x86_64 ${ARGS[*]}" | tee "$OUT/qemu-cmd.txt"
+  qemu-system-x86_64 "${ARGS[@]}" > "$OUT/qemu-stdout.txt" 2>&1 &
+  QPID=$!
+  LIMIT=90; [[ $PROF == *enable-kvm* ]] || LIMIT=200   # x2 s
+  for i in $(seq 1 $LIMIT); do
+    if ! kill -0 $QPID 2>/dev/null; then echo "QEMU exited early:"; cat "$OUT/qemu-stdout.txt"; break; fi
+    if grep -q "Shutdown\[" "$OUT/serial.log" 2>/dev/null; then echo "kernel panic on this profile"; break; fi
+    if curl -sf --max-time 3 http://localhost:8080/api/status > /dev/null; then UP=1; break; fi
+    sleep 2
+  done
+  [ "$UP" = 1 ] && break
+  kill $QPID 2>/dev/null; sleep 2; kill -9 $QPID 2>/dev/null
+  tail -40 "$OUT/serial.log"
 done
 if [ "$UP" != 1 ]; then
   echo "dashboard never came up on :8080"
-  kill $QPID 2>/dev/null
-  tail -200 "$OUT/serial.log"
   exit 1
 fi
+echo "$PROF" > "$OUT/boot-profile.txt"
 echo "dashboard up after ~$((i * 2)) s"
 
 python3 "$ROOT/tests/system_test.py" http://localhost:8080 | tee "$OUT/system-test.txt"
