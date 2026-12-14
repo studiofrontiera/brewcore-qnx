@@ -74,7 +74,7 @@ curl -s --max-time 5 http://localhost:8080/api/status > "$OUT/final-status.json"
 # Evidence for reviewers: QNX shell output from the running target (non-fatal).
 if command -v sshpass >/dev/null; then
   SSH=(sshpass -p qnxuser ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 qnxuser@localhost)
-  "${SSH[@]}" 'uname -a; echo; pidin | grep -E "brew|^ *pid"; echo; cat /dev/brew/kettle; echo; ls -l /dev/brew; echo; slog2info 2>/dev/null | grep -i brew | tail -20' > "$OUT/qnx-shell.txt" 2>&1 || true
+  "${SSH[@]}" 'uname -a; echo; pidin arg | grep brew; echo; cat /dev/brew/kettle; echo; ls -l /dev/brew; echo; slog2info 2>/dev/null | grep -i brew | tail -20' > "$OUT/qnx-shell.txt" 2>&1 || true
   cat "$OUT/qnx-shell.txt"
 fi
 
