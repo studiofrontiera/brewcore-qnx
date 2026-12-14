@@ -50,8 +50,15 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils > /dev/null
           source ~/qnx800/qnxsdp-env.sh
           bash qnx/build-image.sh
+      - name: Install demo recorder
+        if: steps.cred.outputs.ok == '1'
+        run: |
+          sudo apt-get install -y -qq sshpass > /dev/null
+          python3 -m pip install -q --user --break-system-packages playwright && python3 -m playwright install --with-deps chromium > /dev/null
       - name: Boot in QEMU and run system test
         if: steps.cred.outputs.ok == '1'
+        env:
+          RECORD_DEMO: '1'
         run: |
           source ~/qnx800/qnxsdp-env.sh
           bash qnx/run-ci.sh

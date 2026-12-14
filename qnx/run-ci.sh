@@ -19,7 +19,8 @@ DISK="$IMG/disk-qemu.vmdk";    [ -f "$DISK" ]    || DISK=$(ls "$IMG"/*.vmdk "$IM
 [ -n "$IFS_BIN" ] || { echo "no ifs*.bin in $IMG"; exit 1; }
 
 [ -e /dev/kvm ] && [ ! -w /dev/kvm ] && sudo chmod 666 /dev/kvm 2>/dev/null
-if [ -w /dev/kvm ]; then ACCEL=(-enable-kvm -cpu host); else ACCEL=(-cpu max); echo "WARNING: no KVM, using TCG (slow)"; fi
+# -cpu host panicked procnto early on GitHub runners; -cpu max is what QNX CI guidance uses.
+if [ -w /dev/kvm ]; then ACCEL=(-enable-kvm -cpu max); else ACCEL=(-cpu max); echo "WARNING: no KVM, using TCG (slow)"; fi
 
 ARGS=(-smp 2 -m 1G "${ACCEL[@]}"
       -kernel "$IFS_BIN"
@@ -53,6 +54,19 @@ echo "dashboard up after ~$((i * 2)) s"
 python3 "$ROOT/tests/system_test.py" http://localhost:8080 | tee "$OUT/system-test.txt"
 RC=${PIPESTATUS[0]}
 curl -s --max-time 5 http://localhost:8080/api/status > "$OUT/final-status.json"
+
+# Evidence for reviewers: QNX shell output from the running target (non-fatal).
+if command -v sshpass >/dev/null; then
+  SSH=(sshpass -p qnxuser ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 qnxuser@localhost)
+  "${SSH[@]}" 'uname -a; echo; pidin -p brewsim -p brewctl -p brewsafety -p brewsup -p brewweb; echo; cat /dev/brew/kettle; echo; ls -l /dev/brew; echo; slog2info -b brewsafety 2>/dev/null | tail -20' > "$OUT/qnx-shell.txt" 2>&1 || true
+  cat "$OUT/qnx-shell.txt"
+fi
+
+# Demo recording for the hackathon video (non-fatal).
+if [ "${RECORD_DEMO:-0}" = 1 ]; then
+  curl -s --max-time 5 -X POST http://localhost:8080/api/reset > /dev/null
+  python3 "$ROOT/tests/record_demo.py" http://localhost:8080 "$OUT/demo" || echo "demo recording failed"
+fi
 kill $QPID 2>/dev/null
 tail -100 "$OUT/serial.log"
 exit $RC
