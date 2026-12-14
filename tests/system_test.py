@@ -101,7 +101,9 @@ if not QUICK:
     post("/api/fault", kind="overheat")
     s = wait(lambda s: s["safety"]["estop"], 60)
     check(s is not None, "over-temperature latched e-stop")
-    check(s and s["heater"] == 0, "heater power cut")
+    # the monitor latches first, then opens the contactor over devctl: allow one round trip
+    s = wait(lambda s: s["safety"]["estop"] and s["heater"] == 0, 2, 0.02)
+    check(s is not None, "heater power cut")
     s = wait(lambda s: s["temp"] < 97.4, 300, 1)
     r = post("/api/reset")
     check(r["ok"], "e-stop reset after cooling")

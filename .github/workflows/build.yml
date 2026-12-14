@@ -1,7 +1,10 @@
 name: build
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   host:
     runs-on: ubuntu-24.04
@@ -79,3 +82,15 @@ jobs:
             build/qnx-*
             build/ci
           if-no-files-found: ignore
+      - name: Publish CI evidence to branch ci-evidence
+        if: always() && steps.cred.outputs.ok == '1'
+        run: |
+          set -e
+          [ -d build/ci ] || exit 0
+          mkdir -p /tmp/ev && cp -r build/ci/. /tmp/ev/ && rm -f /tmp/ev/qemu.pid
+          cd /tmp/ev
+          git init -q -b ci-evidence
+          git config user.name "brewcore-ci"; git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -qm "CI evidence for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-evidence
+

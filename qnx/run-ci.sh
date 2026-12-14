@@ -23,10 +23,11 @@ DISK="$IMG/disk-qemu.vmdk";    [ -f "$DISK" ]    || DISK=$(ls "$IMG"/*.vmdk "$IM
 # Boot profiles, tried in order. On GitHub's nested-KVM runners procnto
 # panicked during early SMP bring-up ("Shutdown[0] ... Too early for per-cpu
 # data") with -smp 2; a single vCPU avoids the AP bring-up path. TCG is the
-# slow last resort.
+# slow last resort. Verified on GitHub ubuntu-24.04 runners: -cpu max panics,
+# -cpu Skylake-Client boots (Dec 2026).
 PROFILES=()
 if [ -w /dev/kvm ]; then
-  PROFILES+=("-smp 1 -enable-kvm -cpu max" "-smp 1 -enable-kvm -cpu Skylake-Client" "-smp 2 -enable-kvm -cpu max")
+  PROFILES+=("-smp 1 -enable-kvm -cpu Skylake-Client" "-smp 2 -enable-kvm -cpu Skylake-Client" "-smp 1 -enable-kvm -cpu max")
 fi
 PROFILES+=("-smp 1 -cpu max")
 
@@ -73,7 +74,7 @@ curl -s --max-time 5 http://localhost:8080/api/status > "$OUT/final-status.json"
 # Evidence for reviewers: QNX shell output from the running target (non-fatal).
 if command -v sshpass >/dev/null; then
   SSH=(sshpass -p qnxuser ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 qnxuser@localhost)
-  "${SSH[@]}" 'uname -a; echo; pidin -p brewsim -p brewctl -p brewsafety -p brewsup -p brewweb; echo; cat /dev/brew/kettle; echo; ls -l /dev/brew; echo; slog2info -b brewsafety 2>/dev/null | tail -20' > "$OUT/qnx-shell.txt" 2>&1 || true
+  "${SSH[@]}" 'uname -a; echo; pidin | grep -E "brew|^ *pid"; echo; cat /dev/brew/kettle; echo; ls -l /dev/brew; echo; slog2info 2>/dev/null | grep -i brew | tail -20' > "$OUT/qnx-shell.txt" 2>&1 || true
   cat "$OUT/qnx-shell.txt"
 fi
 
