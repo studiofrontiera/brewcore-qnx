@@ -2,9 +2,11 @@
 
 **Deterministic pour-over coffee on QNX.** A real-time brew controller that holds water temperature within ±0.2 °C, pours to the gram on a timed profile, survives its own crashes mid-pour, and learns each drinker's taste on the device.
 
-Built for the QNX Global Hackathon 2026 by FRONTIERA SpA.
+Built for the QNX Global Hackathon 2026 by FRONTIERA SpA, an AI studio in Santiago de Chile.
 
-![dashboard](docs/dashboard.png)
+**Demo video:** _link added at submission_ · **CI evidence** (serial boot log, system test output, QNX shell, demo recording) is published on the [`ci-evidence`](../../tree/ci-evidence) branch by every build.
+
+![BrewCore dashboard running on QNX 8.0 in QEMU, right after the controller was SIGKILLed mid-brew](docs/dashboard.png)
 
 ## Why
 
